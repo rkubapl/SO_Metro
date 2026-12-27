@@ -2,7 +2,7 @@
 #include "common.h"
 
 int main(int argc, char *argv[]) {
-    init_logger(argv[0]);
+    init_logger("ZAWIADOWCA");
     save_log(LOG_INFO, "zawiadowca");
     return 0;
 }

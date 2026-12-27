@@ -2,7 +2,7 @@
 #include "common.h"
 
 int main(int argc, char *argv[]) {
-    init_logger(argv[0]);
+    init_logger("PASAZER");
     save_log(LOG_INFO, "pasazer");
     return 0;
 }

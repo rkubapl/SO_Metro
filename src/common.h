@@ -11,5 +11,5 @@ typedef enum {
 } LogLevel;
 
 void init_logger(const char* name);
-void save_log(LogLevel level, const char *message);
+void save_log(LogLevel level, const char *format, ...);
 #endif
