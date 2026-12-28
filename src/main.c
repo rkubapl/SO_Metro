@@ -1,8 +1,51 @@
 #include <stdio.h>
-#include "common.h"
+#include <stdlib.h>
 
-int main(int argc, char *argv[]) {
-    init_logger(argv[0]);
-    save_log(LOG_INFO, "witaj swiecie!");
-    return 0;
+#include "common.h"
+#include "ipc.h"
+
+static int ticket_request_queue_id = -1;
+static int ticket_response_queue_id = -1;
+
+static int cleanup(void);
+
+int main(void) {
+    init_logger("MAIN");
+    
+    ticket_request_queue_id = create_message_queue(TICKET_REQUEST_QUEUE_KEY);
+    
+    if (ticket_request_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki kasy biletowej (TICKET_REQUEST_QUEUE)");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    ticket_response_queue_id = create_message_queue(TICKET_RESPONSE_QUEUE_KEY);
+    
+    if (ticket_response_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia zwrotnej kolejki kasy biletowej (TICKET_RESPONSE_QUEUE)");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    printf("Utworzono kolejki. Prosze uruchomic programy kasy i pasazerow, a po zakonczeniu testow nacisnac enter aby usunac kolejki i zakonczyc program.");
+    getchar();
+
+    return cleanup();
+}
+
+static int cleanup(void) {
+    int status = EXIT_SUCCESS;
+
+    if(ticket_request_queue_id != -1 && remove_message_queue(ticket_request_queue_id) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki kasy biletowej (TICKET_REQUEST_QUEUE)");
+        status = EXIT_FAILURE;
+    }
+
+    if(ticket_response_queue_id != -1 && remove_message_queue(ticket_response_queue_id) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia zwrotnej kolejki kasy biletowej (TICKET_RESPONSE_QUEUE)");
+        status = EXIT_FAILURE;
+    }
+
+    return status;
 }

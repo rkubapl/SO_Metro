@@ -1,10 +1,11 @@
-#include "common.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <fcntl.h>
-#include <stdlib.h>
 #include <time.h>
 #include <stdarg.h>
+
+#include "common.h"
 
 static const char *level_names[] = {
     "DEBUG",
