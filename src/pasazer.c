@@ -1,53 +1,110 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
 #include "common.h"
 #include "ipc.h"
 
-int main(void) {
+static int ticket_request_queue_id = -1;
+static int ticket_response_queue_id = -1;
+
+static int request_ticket(int pid, int is_vip, int direction) {
+    TicketRequest request = {
+        .mtype = is_vip ? TICKET_VIP : TICKET_NORMAL,
+        .passenger_id = pid,
+        .direction = direction
+    };
+    
+    if (send_message(ticket_request_queue_id, &request, sizeof(request) - sizeof(request.mtype)) == -1) {
+        save_log(LOG_ERROR, "Blad wyslania komunikatu kolejka REQUEST_TICKET_QUEUE");
+        return -1;
+    }
+
+    if(is_vip) { //Jeśli VIP to nie oczekuje na uzyskanie biletu, tylko informuje kase
+        return 0;    
+    }
+
+    //Oczekiwanie na odpowiedź i uzyskanie numeru biletu
+    TicketResponse response;
+
+    if (receive_message(ticket_response_queue_id, &response, sizeof(response) - sizeof(response.mtype), pid) == -1) {
+        save_log(LOG_ERROR, "Blad odczytu komunikatu z kolejki RESPONSE_TICKET_QUEUE");
+        return -1;
+    }
+
+    return response.ticket_id;
+}
+
+int main(int argc, char* argv[]) {
     init_logger("PASAZER");
 
-    //TODO: generować parametry pasażera: czy VIP, kierunek jazdy, czy ma rower
-    //TODO: w jaki sposób obsługiwać rodzica z dzieckiem?
+    int age, is_vip, direction, has_bike, child_age;
+
+    if (argc != 6) {
+        printf("Przykladowe uzycie: ./bin/pasazer <wiek> <czy_vip> <kierunek> <czy_ma_rower> <wiek_dziecka>\n"
+                "wiek: wartosc liczbowa od 1 do 100\n"
+                "czy_vip: 0 - nie vip, 1 - vip\n" //Założenie: cała rodzina jest VIP
+                "kierunek: 0 - kierunek A, 1 - kierunek B\n"
+                "czy_ma_rower: 0 - bez roweru, 1 - ma rower\n"
+                "wiek_dziecka - wiek dziecka od 0 do 7 lub -1 jesli pasazer nie ma dziecka");
+        exit(EXIT_FAILURE);
+    }
+
+    char* endptr;
+
+    //TODO: weryfikacja danych
+    age = (int) strtol(argv[1], &endptr, 10);
+    is_vip = (int) strtol(argv[2], &endptr, 10);
+    direction = (int) strtol(argv[3], &endptr, 10);
+    has_bike = (int) strtol(argv[4], &endptr, 10);
+    child_age = (int) strtol(argv[5], &endptr, 10);
+
+    if (child_age != -1 && (age < 18 || has_bike)) {
+        save_log(LOG_ERROR, "Opiekun musi byc pelnoletni i nie moze miec roweru");
+        exit(EXIT_FAILURE);
+    }
+
+    save_log(LOG_INFO, "Powstal pasazer: wiek=%d, vip=%d, kierunek=%c, czy_ma_rower=%d, wiek_dziecka=%d",
+        age, is_vip, direction ? 'B' : 'A', has_bike, child_age);
+
+    //TODO: jeśli dziecko to generować osobny proces dziecka połączony z rodzicem potokiem, rodzic zajmuje sie kupnem biletu, wyborem kolejki itd. a dziecko jest informowane tylko o wejściu/wyjściu z pociągu itd.
     
-    int ticket_request_queue_id = get_message_queue(TICKET_REQUEST_QUEUE_KEY);
+    ticket_request_queue_id = get_message_queue(TICKET_REQUEST_QUEUE_KEY);
 
     if (ticket_request_queue_id == -1) {
         save_log(LOG_ERROR, "Blad dostepu do kolejki do kasy biletowej (TICKET_REQUEST_QUEUE)");
         exit(EXIT_FAILURE);
     }
 
-    int ticket_response_queue_id = get_message_queue(TICKET_RESPONSE_QUEUE_KEY);
+    ticket_response_queue_id = get_message_queue(TICKET_RESPONSE_QUEUE_KEY);
 
     if (ticket_response_queue_id == -1) {
         save_log(LOG_ERROR, "Blad dostepu do kolejki zwrotnej do kasy biletowej (TICKET_RESPONSE_QUEUE)");
         exit(EXIT_FAILURE);
     }
 
-    //Prośba o wydanie biletu
-    save_log(LOG_INFO, "Wysylam prosbe do kasy o wydanie biletu");
 
-    //TODO: używać wylosowanych parametrów pasażera
-    TicketRequest request = {
-        .mtype = TICKET_NORMAL,
-        .passenger_id = getpid(),
-        .direction = DIRECTION_A
-    };
+    //Prośba o wydanie biletu dla siebie
+    if(is_vip) {
+        save_log(LOG_INFO, "Informuje kase o wejsciu pasazera VIP");
+    } else {
+        save_log(LOG_INFO, "Wysylam prosbe do kasy o wydanie biletu dla siebie");
+    }
+
+    int ticket_id = request_ticket(getpid(), is_vip, direction);
+
+    if (ticket_id == 0 && is_vip) {
+        save_log(LOG_INFO, "Poinformowano kase o wejsciu pasazera VIP");
+    } else if (ticket_id > 0 && !is_vip) {
+        save_log(LOG_INFO, "Otrzymano bilet o numerze %d dla siebie", ticket_id);
+    } else {
+        save_log(LOG_ERROR, "Blad kupna biletu dla siebie lub nieoczekiwana odpowiedz od kasy");
+        exit(EXIT_FAILURE);
+    }
+
     
-    if (send_message(ticket_request_queue_id, &request, sizeof(request) - sizeof(request.mtype)) == -1) {
-        save_log(LOG_ERROR, "Blad wyslania komunikatu kolejka REQUEST_TICKET_QUEUE");
-        exit(EXIT_FAILURE);
-    }
-
-    //Oczekiwanie na odpowiedź i uzyskanie numeru biletu
-    TicketResponse response;
-
-    if (receive_message(ticket_response_queue_id, &response, sizeof(response) - sizeof(response.mtype), getpid()) == -1) {
-        save_log(LOG_ERROR, "Blad odczytu komunikatu z kolejki RESPONSE_TICKET_QUEUE");
-        exit(EXIT_FAILURE);
-    }
-
-    save_log(LOG_INFO, "Otrzymano bilet o numerze %d", response.ticket_id);
+    //TODO: wydawanie biletu dla dziecka
+    // int child_ticket_id = request_ticket(child_pid, is_vip, direction);
 
     return 0;
 }
