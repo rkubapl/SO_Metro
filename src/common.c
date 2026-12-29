@@ -83,3 +83,7 @@ void save_log(LogLevel level, const char *format, ...) {
         exit(EXIT_FAILURE);
     }
 }
+
+int random_range(int min, int max) {
+    return min + rand() % (max - min + 1);
+}

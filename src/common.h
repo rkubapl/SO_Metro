@@ -40,4 +40,6 @@ typedef enum {
 
 void init_logger(const char* name);
 void save_log(LogLevel level, const char *format, ...);
+
+int random_range(int min, int max);
 #endif
