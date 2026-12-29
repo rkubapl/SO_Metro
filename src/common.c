@@ -16,6 +16,22 @@ static const char *level_names[] = {
     "ERROR"
 };
 
+#define COLOR_RESET   "\033[0m"
+#define COLOR_RED     "\033[31m"
+#define COLOR_GREEN   "\033[32m"
+#define COLOR_YELLOW  "\033[33m"
+#define COLOR_BLUE    "\033[34m"
+#define COLOR_MAGENTA "\033[35m"
+#define COLOR_CYAN    "\033[36m"
+#define COLOR_WHITE   "\033[37m"
+
+static const char *level_colors[] = {
+    [LOG_DEBUG] = COLOR_CYAN,
+    [LOG_INFO]  = COLOR_GREEN,
+    [LOG_WARN]  = COLOR_YELLOW,
+    [LOG_ERROR] = COLOR_RED
+};
+
 static const char *program_name = "unknown";
 
 void init_logger(const char *name) {
@@ -37,35 +53,38 @@ void save_log(LogLevel level, const char *format, ...) {
         return;
     }
 
-    int fd = open("logs.txt", O_CREAT | O_WRONLY | O_APPEND, 0600);
-
-    if (fd == -1) {
-        perror("open (logs.txt)");
-        exit(EXIT_FAILURE);
-    }
-
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     char timestamp[100];
 
     if (t == NULL) {
         perror("localtime");
-        close(fd);
         return;
     }
 
-    strftime(timestamp, sizeof(timestamp), "%d-%m-%Y %H:%M:%S", t);
+    if (strftime(timestamp, sizeof(timestamp), "%d-%m-%Y %H:%M:%S", t) == 0) {
+        fprintf(stderr, "Timestamp formatting error\n");
+        return;
+    }
 
-    char buf[BUFFER_SIZE];
+    char buf[BUFFER_SIZE + 128];
 
     int n = snprintf(buf, sizeof(buf),
-                     "[%s] [%-5s] [%-20s] [PID:%-10d]: %s\n",
-                     timestamp, level_names[level],
+                     "[%s] [%s%-5s%s] [%-10s] [PID:%-10d]: %s\n",
+                     timestamp, level_colors[level], level_names[level], COLOR_RESET,
                      program_name, getpid(), message);
 
     if (n < 0 || (size_t)n >= sizeof(buf)) {
         fprintf(stderr, "Log message formatting error\n");
-        close(fd);
+        return;
+    }
+
+    printf("%s", buf);
+
+    int fd = open("logs.txt", O_CREAT | O_WRONLY | O_APPEND, 0600);
+
+    if (fd == -1) {
+        perror("open (logs.txt)");
         return;
     }
 
@@ -73,16 +92,12 @@ void save_log(LogLevel level, const char *format, ...) {
 
     if (written == -1) {
         perror("write (logs.txt)");
-        exit(EXIT_FAILURE);
-    }
-
-    if (written != n) {
+    } else if (written != n) {
         fprintf(stderr, "Incomplete log write\n");
     }
 
     if (close(fd) == -1) {
         perror("close (logs.txt)");
-        exit(EXIT_FAILURE);
     }
 }
 
