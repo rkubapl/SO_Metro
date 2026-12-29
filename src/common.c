@@ -4,6 +4,8 @@
 #include <fcntl.h>
 #include <time.h>
 #include <stdarg.h>
+#include <errno.h>
+#include <limits.h>
 
 #include "common.h"
 
@@ -86,4 +88,18 @@ void save_log(LogLevel level, const char *format, ...) {
 
 int random_range(int min, int max) {
     return min + rand() % (max - min + 1);
+}
+
+int parse_int(const char *str, int *result) {
+    if (str == NULL || result == NULL)
+        return -1;
+
+    char *endptr;
+    long value = strtol(str, &endptr, 10);
+
+    if (errno == ERANGE || value < INT_MIN || value > INT_MAX || endptr == str || *endptr != '\0')
+        return -1;
+
+    *result = (int)value;
+    return 0;
 }

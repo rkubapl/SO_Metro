@@ -50,14 +50,30 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
 
-    char* endptr;
+    if (parse_int(argv[1], &age) == -1 || !(age >= 0 && age <= 100)) {
+        save_log(LOG_ERROR, "Niepoprawna wartość parametru wiek");
+        exit(EXIT_FAILURE);
+    }
 
-    //TODO: weryfikacja danych
-    age = (int) strtol(argv[1], &endptr, 10);
-    is_vip = (int) strtol(argv[2], &endptr, 10);
-    direction = (int) strtol(argv[3], &endptr, 10);
-    has_bike = (int) strtol(argv[4], &endptr, 10);
-    child_age = (int) strtol(argv[5], &endptr, 10);
+    if (parse_int(argv[2], &is_vip) == -1 || !(is_vip == 0 || is_vip == 1)) {
+        save_log(LOG_ERROR, "Niepoprawna wartość parametru czy_vip");
+        exit(EXIT_FAILURE);
+    }
+
+    if (parse_int(argv[3], &direction) == -1 || !(direction == 0 || direction == 1)) {
+        save_log(LOG_ERROR, "Niepoprawna wartość parametru direction");
+        exit(EXIT_FAILURE);
+    }
+
+    if (parse_int(argv[4], &has_bike) == -1 || !(has_bike == 0 || has_bike == 1)) {
+        save_log(LOG_ERROR, "Niepoprawna wartość parametru czy_ma_rower");
+        exit(EXIT_FAILURE);
+    }
+
+    if (parse_int(argv[5], &child_age) == -1 || !(child_age >= -1 && child_age <= 8)) {
+        save_log(LOG_ERROR, "Niepoprawna wartość parametru wiek_dziecka");
+        exit(EXIT_FAILURE);
+    }
 
     if (child_age != -1 && (age < 18 || has_bike)) {
         save_log(LOG_ERROR, "Opiekun musi byc pelnoletni i nie moze miec roweru");
