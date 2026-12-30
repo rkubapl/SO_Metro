@@ -11,6 +11,7 @@ typedef enum {
 
 static int ticket_request_queue_id = -1;
 static int ticket_response_queue_id = -1;
+static int direction_sem_id = -1;
 
 static int request_ticket(int pid, int is_vip, int direction) {
     TicketRequest request = {
@@ -185,6 +186,21 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    direction_sem_id = get_semaphore_set(DIRECTION_SEM_KEY);
+
+    if (direction_sem_id == -1) {
+        save_log(LOG_ERROR, "Blad dostepu do zbioru semaforow od oglaszania kierunku jazdy pociagu (DIRECTION_SEM)");
+        exit(EXIT_FAILURE);
+    }
+
+    save_log(LOG_INFO, "Oczekuje na ogloszenie o pociagu w kierunku %c", direction == DIRECTION_A ? 'A' : 'B');
+
+    if (semaphore_wait_zero(direction_sem_id, direction) == -1) {
+        save_log(LOG_ERROR, "Blad semafor ze zbioru DIRECTION_SEM");
+        exit(EXIT_FAILURE);
+    }
+
+    save_log(LOG_INFO, "Odebrano ogloszenie o pociagu jadacym w kierunku %c", direction == DIRECTION_A ? 'A' : 'B');
 
     return 0;
 }

@@ -6,6 +6,7 @@
 
 static int ticket_request_queue_id = -1;
 static int ticket_response_queue_id = -1;
+static int direction_sem_id = -1;
 
 static int cleanup(void);
 
@@ -28,7 +29,21 @@ int main(void) {
         exit(EXIT_FAILURE);
     }
 
-    printf("Utworzono kolejki. Prosze uruchomic programy kasy i pasazerow, a po zakonczeniu testow nacisnac enter aby usunac kolejki i zakonczyc program.");
+    direction_sem_id = create_semaphore_set(DIRECTION_SEM_KEY, 2);
+
+    if (ticket_response_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia zbioru semaforow zbioru semaforow od oglaszania kierunku jazdy pociagu (DIRECTION_SEM)");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    if (set_semaphore_value(direction_sem_id, DIRECTION_A, 1) == -1 || set_semaphore_value(direction_sem_id, DIRECTION_B, 1) == -1) {
+        save_log(LOG_ERROR, "Blad ustawienia domyslnych wartosci zbioru semaforow zbioru semaforow od oglaszania kierunku jazdy pociagu (DIRECTION_SEM)");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    printf("Utworzono kolejki i semafory. Prosze uruchomic programy kasy i pasazerow, a po zakonczeniu testow nacisnac enter aby usunac kolejki i zakonczyc program.");
     getchar();
 
     return cleanup();
@@ -44,6 +59,11 @@ static int cleanup(void) {
 
     if(ticket_response_queue_id != -1 && remove_message_queue(ticket_response_queue_id) == -1) {
         save_log(LOG_ERROR, "Blad usuniecia zwrotnej kolejki kasy biletowej (TICKET_RESPONSE_QUEUE)");
+        status = EXIT_FAILURE;
+    }
+
+    if(direction_sem_id != -1 && remove_semaphore_set(direction_sem_id) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia zbioru semaforow do ogloszenia kierunku pociagu (DIRECTION_SEM)");
         status = EXIT_FAILURE;
     }
 
