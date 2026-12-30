@@ -7,12 +7,16 @@
 static int ticket_request_queue_id = -1;
 static int ticket_response_queue_id = -1;
 static int direction_sem_id = -1;
+static int train_entry_request_queue_id = -1;
+static int train_entry_response_queue_id = -1;
 
 static int cleanup(void);
 
 int main(void) {
     init_logger("MAIN");
-    
+
+    //TODO: potencjalny refactor tworzenia i usuwania zasobow jesli bedzie ich sporo?
+
     ticket_request_queue_id = create_message_queue(TICKET_REQUEST_QUEUE_KEY);
     
     if (ticket_request_queue_id == -1) {
@@ -43,6 +47,24 @@ int main(void) {
         exit(EXIT_FAILURE);
     }
 
+    train_entry_request_queue_id = create_message_queue(TRAIN_ENTRY_REQUEST_QUEUE_KEY);
+
+    if (train_entry_request_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki TRAIN_ENTRY_REQUEST_QUEUE");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    train_entry_response_queue_id = create_message_queue(TRAIN_ENTRY_RESPONSE_QUEUE_KEY);
+
+    if (train_entry_response_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki TRAIN_ENTRY_REQUEST_QUEUE");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    //TODO: uruchamiac programy zawiadowcy, kasy i N maszynistów.
+
     printf("Utworzono kolejki i semafory. Prosze uruchomic programy kasy i pasazerow, a po zakonczeniu testow nacisnac enter aby usunac kolejki i zakonczyc program.");
     getchar();
 
@@ -66,6 +88,17 @@ static int cleanup(void) {
         save_log(LOG_ERROR, "Blad usuniecia zbioru semaforow do ogloszenia kierunku pociagu (DIRECTION_SEM)");
         status = EXIT_FAILURE;
     }
+
+    if(train_entry_request_queue_id != -1 && remove_message_queue(train_entry_request_queue_id) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki TRAIN_ENTRY_REQUEST");
+        status = EXIT_FAILURE;
+    }
+
+    if(train_entry_response_queue_id != -1 && remove_message_queue(train_entry_response_queue_id) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki TRAIN_ENTRY_RESPONSE");
+        status = EXIT_FAILURE;
+    }
+
 
     return status;
 }

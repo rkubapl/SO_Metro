@@ -9,6 +9,8 @@
 #define TICKET_REQUEST_QUEUE_KEY 13792
 #define TICKET_RESPONSE_QUEUE_KEY 13793
 #define DIRECTION_SEM_KEY 13794
+#define TRAIN_ENTRY_REQUEST_QUEUE_KEY 13776
+#define TRAIN_ENTRY_RESPONSE_QUEUE_KEY 13777
 
 #define BUFFER_SIZE 512
 
@@ -21,6 +23,7 @@ typedef enum {
     DIRECTION_B = 1
 } Direction;
 
+
 typedef struct {
     long mtype;
     pid_t passenger_id;
@@ -31,6 +34,17 @@ typedef struct {
     long mtype;
     int ticket_id;
 } TicketResponse;
+
+typedef struct {
+    long mtype;
+    pid_t train_pid;
+    Direction direction;
+} TrainEntryRequest;
+
+typedef struct {
+    long mtype;
+    int trip_id;
+} TrainEntryResponse;
 
 typedef enum {
     LOG_DEBUG,
