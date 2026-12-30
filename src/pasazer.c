@@ -5,6 +5,10 @@
 #include "common.h"
 #include "ipc.h"
 
+typedef enum {
+    GM_TEST = 1
+} GuardianMessage;
+
 static int ticket_request_queue_id = -1;
 static int ticket_response_queue_id = -1;
 
@@ -83,8 +87,47 @@ int main(int argc, char* argv[]) {
     save_log(LOG_INFO, "Powstal pasazer: wiek=%d, vip=%d, kierunek=%c, czy_ma_rower=%d, wiek_dziecka=%d",
         age, is_vip, direction ? 'B' : 'A', has_bike, child_age);
 
-    //TODO: jeśli dziecko to generować osobny proces dziecka połączony z rodzicem potokiem, rodzic zajmuje sie kupnem biletu, wyborem kolejki itd. a dziecko jest informowane tylko o wejściu/wyjściu z pociągu itd.
-    
+    int fd[2];
+    pid_t child_pid = -1;
+
+    if (child_age != -1) {
+        if (pipe(fd) == -1) {
+            perror("pipe");
+            save_log(LOG_ERROR, "Blad utworzenia potoku");
+            exit(EXIT_FAILURE);
+        }
+
+        child_pid = fork();
+        if (child_pid == -1) {
+            perror("fork");
+            save_log(LOG_ERROR, "Blad uruchomienia procesu potomnego");
+            exit(EXIT_FAILURE);
+        }
+
+        if (child_pid == 0) {
+            close(fd[1]);
+
+            GuardianMessage message;
+            ssize_t bytes = read(fd[0], &message, sizeof(message));
+
+            if (bytes == -1) {
+                perror("read");
+                save_log(LOG_ERROR, "Blad odbioru wiadomosci przez potok");
+            } else if (bytes == 0) {
+                save_log(LOG_DEBUG, "Opiekun zamknal potok");
+            } else if (bytes == sizeof(message)) {
+                save_log(LOG_INFO, "Odebrano wiadomosc: %d", (int)message);
+            }
+
+            //TODO: przez wiadomosci przez potok dziecko ma wykonywac polecenia opiekuna
+
+            close(fd[0]);
+            return EXIT_SUCCESS;
+        }
+
+        if (child_pid > 0) close(fd[0]);
+    }
+
     ticket_request_queue_id = get_message_queue(TICKET_REQUEST_QUEUE_KEY);
 
     if (ticket_request_queue_id == -1) {
@@ -118,9 +161,30 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
 
-    
-    //TODO: wydawanie biletu dla dziecka
-    // int child_ticket_id = request_ticket(child_pid, is_vip, direction);
+    int child_ticket_id;
+
+    if (child_age != -1) {
+        GuardianMessage test_message = GM_TEST;
+        write(fd[1], &test_message, sizeof(test_message));
+
+        if(is_vip) {
+            save_log(LOG_INFO, "Informuje kase o wejsciu dziecka pasazera VIP");
+        } else {
+            save_log(LOG_INFO, "Wysylam prosbe do kasy o wydanie biletu dla dziecka");
+        }
+
+        child_ticket_id = request_ticket(child_pid, is_vip, direction);
+
+        if (child_ticket_id == 0 && is_vip) {
+            save_log(LOG_INFO, "Poinformowano kase o wejsciu dziecka pasazera VIP");
+        } else if (child_ticket_id > 0 && !is_vip) {
+            save_log(LOG_INFO, "Otrzymano bilet o numerze %d dla dziecka", child_ticket_id);
+        } else {
+            save_log(LOG_ERROR, "Blad kupna biletu dla dziecka lub nieoczekiwana odpowiedz od kasy");
+            exit(EXIT_FAILURE);
+        }
+    }
+
 
     return 0;
 }
