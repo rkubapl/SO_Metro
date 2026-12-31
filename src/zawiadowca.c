@@ -4,8 +4,8 @@
 #include "common.h"
 #include "ipc.h"
 
-static int train_entry_request_queue_id = -1;
-static int train_entry_response_queue_id = -1;
+static int driver_dispatcher_queue_id = -1;
+static int dispatcher_driver_queue_id = -1;
 static int direction_sem_id = -1;
 
 int main(void) {
@@ -20,47 +20,64 @@ int main(void) {
         exit(EXIT_FAILURE);
     }
 
-    train_entry_request_queue_id = get_message_queue(TRAIN_ENTRY_REQUEST_QUEUE_KEY);
+    driver_dispatcher_queue_id = get_message_queue(DRIVER_DISPATCHER_QUEUE_KEY);
 
-    if (train_entry_request_queue_id == -1) {
-        save_log(LOG_ERROR, "Blad dostepu do zbioru semaforow TRAIN_ENTRY_REQUEST_QUEUE");
+    if (driver_dispatcher_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad dostepu do kolejki DRIVER_DISPATCHER_QUEUE");
         exit(EXIT_FAILURE);
     }
 
-    train_entry_response_queue_id = get_message_queue(TRAIN_ENTRY_RESPONSE_QUEUE_KEY);
+    dispatcher_driver_queue_id = get_message_queue(DISPATCHER_DRIVER_QUEUE_KEY);
 
-    if (train_entry_response_queue_id == -1) {
-        save_log(LOG_ERROR, "Blad dostepu do kolejki TRAIN_ENTRY_RESPONSE_QUEUE");
+    if (dispatcher_driver_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad dostepu do kolejki DISPATCHER_DRIVER_QUEUE");
         exit(EXIT_FAILURE);
     }
 
-    // Oczekiwanie na komunikat od dowolnego maszynisty o gotowości na wjazd na peron
-    TrainEntryRequest train_entry_request;
+    while (1) {
+        // Oczekiwanie na komunikat od dowolnego maszynisty o gotowości na wjazd na peron
+        DriverDispatcherMessage driver_message;
 
-    if (receive_message(train_entry_request_queue_id, &train_entry_request, sizeof(train_entry_request) - sizeof(train_entry_request.mtype), 1) == -1) {
-        save_log(LOG_ERROR, "Blad odczytu z kolejki TRAIN_ENTRY_REQUEST_QUEUE");
-        exit(EXIT_FAILURE);
-    }
+        if (receive_message(driver_dispatcher_queue_id, &driver_message,sizeof(driver_message) - sizeof(driver_message.mtype), TRAIN_READY) == -1) {
+            save_log(LOG_ERROR, "Blad odczytu z kolejki DRIVER_DISPATCHER_QUEUE");
+            exit(EXIT_FAILURE);
+        }
 
-    save_log(LOG_INFO, "Odebrano prosbe o wjazd pociagu w kierunku %c na peron. Powiadamiam pasazerow...", train_entry_request.direction == DIRECTION_A ? 'A' : 'B');
+        pid_t current_train_pid = driver_message.train_pid;
 
-    // Powiadomienie pasazerow o przyjezdzie pociagu w danym kierunku
-    if (semaphore_decrement(direction_sem_id, train_entry_request.direction) == -1) {
-        save_log(LOG_ERROR, "Blad opuszczenia semafora %d ze zbioru DIRECTION_SEM", train_entry_request.direction);
-        exit(EXIT_FAILURE);
-    }
+        save_log(LOG_INFO, "Odebrano prosbe o wjazd pociagu w kierunku %c na peron. Powiadamiam pasazerow...", driver_message.direction == DIRECTION_A ? 'A' : 'B');
 
-    TrainEntryResponse train_entry_response = {
-        .mtype =  train_entry_request.train_pid,
-        .trip_id = 1
-    };
+        // Powiadomienie pasazerow o przyjezdzie pociagu w danym kierunku
+        if (semaphore_decrement(direction_sem_id, driver_message.direction) == -1) {
+            save_log(LOG_ERROR, "Blad opuszczenia semafora %d ze zbioru DIRECTION_SEM", driver_message.direction);
+            exit(EXIT_FAILURE);
+        }
 
-    save_log(LOG_INFO, "Wpuszczam pociag na peron. Numer podrozy: %d", train_entry_response.trip_id);
+        DispatcherDriverMessage dispatcher_message = {
+            .mtype = driver_message.train_pid,
+            .trip_id = 1
+        };
 
-    // Odpowiedz do maszynisty o mozliwosci wjazdu na stacje
-    if (send_message(train_entry_response_queue_id, &train_entry_response, sizeof(train_entry_response) - sizeof(train_entry_response.mtype)) == -1) {
-        save_log(LOG_ERROR, "Blad wyslania komunikatu do kolejki TRAIN_ENTRY_RESPONSE");
-        exit(EXIT_FAILURE);
+        save_log(LOG_INFO, "Wpuszczam pociag na peron. Numer podrozy: %d", dispatcher_message.trip_id);
+
+        // Odpowiedz do maszynisty o mozliwosci wjazdu na stacje
+        if (send_message(dispatcher_driver_queue_id, &dispatcher_message,sizeof(dispatcher_message) - sizeof(dispatcher_message.mtype)) == -1) {
+            save_log(LOG_ERROR, "Blad wyslania komunikatu do kolejki DISPATCHER_DRIVER_QUEUE");
+            exit(EXIT_FAILURE);
+        }
+
+        // Oczekiwanie na odjazd pociagu
+        if (receive_message(driver_dispatcher_queue_id, &driver_message,sizeof(driver_message) - sizeof(driver_message.mtype), TRAIN_DEPARTED) == -1) {
+            save_log(LOG_ERROR, "Blad odczytu z kolejki DRIVER_DISPATCHER_QUEUE");
+            exit(EXIT_FAILURE);
+        }
+
+        if (driver_message.train_pid == current_train_pid) {
+            save_log(LOG_INFO, "Odebrano informacje o odjezdzie pociagu pid=%d", driver_message.train_pid);
+        } else {
+            save_log(LOG_ERROR, "Odebrano informacje o odjezdzie innego pociagu niz oczekiwano. oczekiwano=%d, odebrano=%d", current_train_pid, driver_message.train_pid);
+            exit(EXIT_FAILURE);
+        }
     }
 
     return 0;

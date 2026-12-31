@@ -9,8 +9,8 @@
 #define TICKET_REQUEST_QUEUE_KEY 13792
 #define TICKET_RESPONSE_QUEUE_KEY 13793
 #define DIRECTION_SEM_KEY 13794
-#define TRAIN_ENTRY_REQUEST_QUEUE_KEY 13776
-#define TRAIN_ENTRY_RESPONSE_QUEUE_KEY 13777
+#define DRIVER_DISPATCHER_QUEUE_KEY 13776 //Driver to dispatcher queue
+#define DISPATCHER_DRIVER_QUEUE_KEY 13777 //Dispatcher to driver queue
 
 #define BUFFER_SIZE 512
 
@@ -35,16 +35,21 @@ typedef struct {
     int ticket_id;
 } TicketResponse;
 
+typedef enum {
+    TRAIN_READY = 1,
+    TRAIN_DEPARTED = 2
+} TrainStatus;
+
 typedef struct {
     long mtype;
     pid_t train_pid;
     Direction direction;
-} TrainEntryRequest;
+} DriverDispatcherMessage;
 
 typedef struct {
     long mtype;
     int trip_id;
-} TrainEntryResponse;
+} DispatcherDriverMessage;
 
 typedef enum {
     LOG_DEBUG,

@@ -7,8 +7,8 @@
 static int ticket_request_queue_id = -1;
 static int ticket_response_queue_id = -1;
 static int direction_sem_id = -1;
-static int train_entry_request_queue_id = -1;
-static int train_entry_response_queue_id = -1;
+static int driver_dispatcher_queue_id = -1;
+static int dispatcher_driver_queue_id = -1;
 
 static int cleanup(void);
 
@@ -35,7 +35,7 @@ int main(void) {
 
     direction_sem_id = create_semaphore_set(DIRECTION_SEM_KEY, 2);
 
-    if (ticket_response_queue_id == -1) {
+    if (direction_sem_id == -1) {
         save_log(LOG_ERROR, "Blad utworzenia zbioru semaforow zbioru semaforow od oglaszania kierunku jazdy pociagu (DIRECTION_SEM)");
         cleanup();
         exit(EXIT_FAILURE);
@@ -47,23 +47,24 @@ int main(void) {
         exit(EXIT_FAILURE);
     }
 
-    train_entry_request_queue_id = create_message_queue(TRAIN_ENTRY_REQUEST_QUEUE_KEY);
+    driver_dispatcher_queue_id = create_message_queue(DRIVER_DISPATCHER_QUEUE_KEY);
 
-    if (train_entry_request_queue_id == -1) {
-        save_log(LOG_ERROR, "Blad utworzenia kolejki TRAIN_ENTRY_REQUEST_QUEUE");
+    if (driver_dispatcher_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki DRIVER_DISPATCHER_QUEUE");
         cleanup();
         exit(EXIT_FAILURE);
     }
 
-    train_entry_response_queue_id = create_message_queue(TRAIN_ENTRY_RESPONSE_QUEUE_KEY);
+    dispatcher_driver_queue_id = create_message_queue(DISPATCHER_DRIVER_QUEUE_KEY);
 
-    if (train_entry_response_queue_id == -1) {
-        save_log(LOG_ERROR, "Blad utworzenia kolejki TRAIN_ENTRY_REQUEST_QUEUE");
+    if (dispatcher_driver_queue_id == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki DISPATCHER_DRIVER_QUEUE");
         cleanup();
         exit(EXIT_FAILURE);
     }
 
     //TODO: uruchamiac programy zawiadowcy, kasy i N maszynistów.
+    //TODO: ctl+C usuwa zasoby systemowe
 
     printf("Utworzono kolejki i semafory. Prosze uruchomic programy kasy i pasazerow, a po zakonczeniu testow nacisnac enter aby usunac kolejki i zakonczyc program.");
     getchar();
@@ -89,13 +90,13 @@ static int cleanup(void) {
         status = EXIT_FAILURE;
     }
 
-    if(train_entry_request_queue_id != -1 && remove_message_queue(train_entry_request_queue_id) == -1) {
-        save_log(LOG_ERROR, "Blad usuniecia kolejki TRAIN_ENTRY_REQUEST");
+    if(driver_dispatcher_queue_id != -1 && remove_message_queue(driver_dispatcher_queue_id) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki DRIVER_DISPATCHER_QUEUE");
         status = EXIT_FAILURE;
     }
 
-    if(train_entry_response_queue_id != -1 && remove_message_queue(train_entry_response_queue_id) == -1) {
-        save_log(LOG_ERROR, "Blad usuniecia kolejki TRAIN_ENTRY_RESPONSE");
+    if(dispatcher_driver_queue_id != -1 && remove_message_queue(dispatcher_driver_queue_id) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki DISPATCHER_DRIVER_QUEUE");
         status = EXIT_FAILURE;
     }
 

@@ -202,5 +202,7 @@ int main(int argc, char* argv[]) {
 
     save_log(LOG_INFO, "Odebrano ogloszenie o pociagu jadacym w kierunku %c", direction == DIRECTION_A ? 'A' : 'B');
 
+    //TODO: ustawienie sie w kolejce do pociagu wedlug zasady najkrotszej kolejki
+
     return 0;
 }

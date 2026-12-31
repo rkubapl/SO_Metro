@@ -13,4 +13,12 @@
 
 #define MAX_ACTIVE_PASSENGERS 100
 
+#define TRAIN_DEPARTURES_AFTER_S 10 //Liczba sekund po której pociąg odjeżdza
+
+// Zakresy czasu przejazdu w sekundach dla obu kierunków
+#define TRAIN_TRAVEL_A_MIN_S 5
+#define TRAIN_TRAVEL_A_MAX_S 9
+#define TRAIN_TRAVEL_B_MIN_S 10
+#define TRAIN_TRAVEL_B_MAX_S 15
+
 #endif
