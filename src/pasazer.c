@@ -12,6 +12,11 @@ typedef enum {
 static int ticket_request_queue_id = -1;
 static int ticket_response_queue_id = -1;
 static int direction_sem_id = -1;
+static int train_at_station_sem_id = -1;
+static int train_queue_1 = -1;
+static int train_queue_2 = -1;
+static int train_queue_3 = -1;
+static int train_response_queue = -1;
 
 static int request_ticket(int pid, int is_vip, int direction) {
     TicketRequest request = {
@@ -143,7 +148,6 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
 
-
     //Prośba o wydanie biletu dla siebie
     if(is_vip) {
         save_log(LOG_INFO, "Informuje kase o wejsciu pasazera VIP");
@@ -162,7 +166,7 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
 
-    int child_ticket_id;
+    int child_ticket_id = -1;
 
     if (child_age != -1) {
         GuardianMessage test_message = GM_TEST;
@@ -193,16 +197,104 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
 
-    save_log(LOG_INFO, "Oczekuje na ogloszenie o pociagu w kierunku %c", direction == DIRECTION_A ? 'A' : 'B');
-
-    if (semaphore_wait_zero(direction_sem_id, direction) == -1) {
-        save_log(LOG_ERROR, "Blad semafor ze zbioru DIRECTION_SEM");
+    train_at_station_sem_id = get_semaphore_set(TRAIN_AT_STATION_SEM_KEY);
+    if (train_at_station_sem_id == -1) {
+        save_log(LOG_ERROR, "Blad dostepu do semafora TRAIN_AT_STATION_SEM");
         exit(EXIT_FAILURE);
     }
 
-    save_log(LOG_INFO, "Odebrano ogloszenie o pociagu jadacym w kierunku %c", direction == DIRECTION_A ? 'A' : 'B');
+    train_queue_1 = get_message_queue(TRAIN_QUEUE_1_KEY);
 
-    //TODO: ustawienie sie w kolejce do pociagu wedlug zasady najkrotszej kolejki
+    if (train_queue_1 == -1) {
+        save_log(LOG_ERROR, "Blad dostepu do kolejki TRAIN_QUEUE_1");
+        exit(EXIT_FAILURE);
+    }
+
+    train_queue_2 = get_message_queue(TRAIN_QUEUE_2_KEY);
+
+    if (train_queue_2 == -1) {
+        save_log(LOG_ERROR, "Blad dostepu do kolejki TRAIN_QUEUE_2");
+        exit(EXIT_FAILURE);
+    }
+
+    train_queue_3 = get_message_queue(TRAIN_QUEUE_3_KEY);
+
+    if (train_queue_3 == -1) {
+        save_log(LOG_ERROR, "Blad dostepu do kolejki TRAIN_QUEUE_3");
+        exit(EXIT_FAILURE);
+    }
+
+    train_response_queue = get_message_queue(TRAIN_QUEUE_RESPONSE_KEY);
+
+    if (train_response_queue == -1) {
+        save_log(LOG_ERROR, "Blad dostepu TRAIN_QUEUE_RESPONSE ");
+        exit(EXIT_FAILURE);
+    }
+
+    while (1) {
+        save_log(LOG_INFO, "Oczekuje na ogloszenie o pociagu w kierunku %c", direction == DIRECTION_A ? 'A' : 'B');
+
+        if (semaphore_wait_zero(direction_sem_id, direction) == -1) {
+            save_log(LOG_ERROR, "Blad semafor ze zbioru DIRECTION_SEM");
+            exit(EXIT_FAILURE);
+        }
+
+        save_log(LOG_INFO, "Odebrano ogloszenie o pociagu jadacym w kierunku %c", direction == DIRECTION_A ? 'A' : 'B');
+
+        int queue_id;
+
+        if (has_bike) {
+            queue_id = train_queue_3;
+        } else {
+            int length_1 = get_queue_length(train_queue_1);
+            int length_2 = get_queue_length(train_queue_2);
+
+            if (length_1 == -1 || length_2 == -1) {
+                save_log(LOG_ERROR, "Blad pobrania dlugosci kolejki");
+                exit(EXIT_FAILURE);
+            }
+
+            queue_id = length_1 <= length_2 ? train_queue_1 : train_queue_2;
+        }
+
+        BoardingRequest boarding_request = {
+            .mtype = is_vip ? PRIORITY_VIP : PRIORITY_NORMAL,
+            .passenger_pid = getpid(),
+            .ticket_id = ticket_id,
+            .child_pid = child_pid,
+            .child_ticket_id = child_ticket_id
+        };
+
+        if (send_message(queue_id, &boarding_request, sizeof(boarding_request) - sizeof(boarding_request.mtype)) == -1) {
+            save_log(LOG_ERROR, "Nie udalo sie wyslac komunikatu.");
+            exit(EXIT_FAILURE);
+        }
+
+        save_log(LOG_INFO, "Ustawiono sie do kolejki nr. %d", has_bike ? 3 : queue_id == train_queue_2 ? 2 : 1);
+
+        BoardingResponse boarding_response;
+
+        if (receive_message(train_response_queue, &boarding_response, sizeof(boarding_response) - sizeof(boarding_response.mtype), getpid()) == -1) {
+            save_log(LOG_ERROR, "Nie udalo sie odebrac komunikatu.");
+            exit(EXIT_FAILURE);
+        }
+
+        if (boarding_response.boarding_response_type == BOARDING_ALLOWED) {
+            save_log(LOG_INFO, "Wsiadam do pociagu");
+            break;
+        }
+
+        if (boarding_response.boarding_response_type != BOARDING_DENIED) {
+            save_log(LOG_ERROR, "Nieznana odpowiedz na probe wejscia do pociagu");
+            exit(EXIT_FAILURE);
+        }
+
+        save_log(LOG_INFO, "Odmowiono mi wejscia. Czekam na odjazd pociagu");
+        if (semaphore_wait_zero(train_at_station_sem_id, 0) == -1) {
+            save_log(LOG_ERROR, "Blad oczekiwania na odjazd pociagu");
+            exit(EXIT_FAILURE);
+        }
+    }
 
     return 0;
 }

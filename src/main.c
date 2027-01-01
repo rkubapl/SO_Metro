@@ -12,8 +12,13 @@
 static int ticket_request_queue_id = -1;
 static int ticket_response_queue_id = -1;
 static int direction_sem_id = -1;
+static int train_at_station_sem_id = -1;
 static int driver_dispatcher_queue_id = -1;
 static int dispatcher_driver_queue_id = -1;
+static int train_queue_1 = -1;
+static int train_queue_2 = -1;
+static int train_queue_3 = -1;
+static int train_queue_response = -1;
 
 static pid_t cashier_pid = -1;
 static pid_t dispatcher_pid = -1;
@@ -52,6 +57,38 @@ int main(void) {
         exit(EXIT_FAILURE);
     }
 
+    train_queue_1 = create_message_queue(TRAIN_QUEUE_1_KEY);
+
+    if (train_queue_1 == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki TRAIN_QUEUE_1");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    train_queue_2 = create_message_queue(TRAIN_QUEUE_2_KEY);
+
+    if (train_queue_2 == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki TRAIN_QUEUE_2");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    train_queue_3 = create_message_queue(TRAIN_QUEUE_3_KEY);
+
+    if (train_queue_3 == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki TRAIN_QUEUE_3");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    train_queue_response = create_message_queue(TRAIN_QUEUE_RESPONSE_KEY);
+
+    if (train_queue_response == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia kolejki TRAIN_QUEUE_RESPONSE");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
     direction_sem_id = create_semaphore_set(DIRECTION_SEM_KEY, 2);
 
     if (direction_sem_id == -1) {
@@ -62,6 +99,13 @@ int main(void) {
 
     if (set_semaphore_value(direction_sem_id, DIRECTION_A, 1) == -1 || set_semaphore_value(direction_sem_id, DIRECTION_B, 1) == -1) {
         save_log(LOG_ERROR, "Blad ustawienia domyslnych wartosci zbioru semaforow zbioru semaforow od oglaszania kierunku jazdy pociagu (DIRECTION_SEM)");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    train_at_station_sem_id = create_semaphore_set(TRAIN_AT_STATION_SEM_KEY, 1);
+    if (train_at_station_sem_id == -1 || set_semaphore_value(train_at_station_sem_id, 0, 0) == -1) {
+        save_log(LOG_ERROR, "Blad inicjalizacji semafora TRAIN_AT_STATION_SEM");
         cleanup();
         exit(EXIT_FAILURE);
     }
@@ -137,6 +181,11 @@ static int cleanup(void) {
         status = EXIT_FAILURE;
     }
 
+    if (train_at_station_sem_id != -1 && remove_semaphore_set(train_at_station_sem_id) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia semafora TRAIN_AT_STATION_SEM");
+        status = EXIT_FAILURE;
+    }
+
     if(driver_dispatcher_queue_id != -1 && remove_message_queue(driver_dispatcher_queue_id) == -1) {
         save_log(LOG_ERROR, "Blad usuniecia kolejki DRIVER_DISPATCHER_QUEUE");
         status = EXIT_FAILURE;
@@ -147,6 +196,25 @@ static int cleanup(void) {
         status = EXIT_FAILURE;
     }
 
+    if(train_queue_1 != -1 && remove_message_queue(train_queue_1) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki TRAIN_QUEUE_1");
+        status = EXIT_FAILURE;
+    }
+
+    if(train_queue_2 != -1 && remove_message_queue(train_queue_2) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki TRAIN_QUEUE_2");
+        status = EXIT_FAILURE;
+    }
+
+    if(train_queue_3 != -1 && remove_message_queue(train_queue_3) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki TRAIN_QUEUE_3");
+        status = EXIT_FAILURE;
+    }
+
+    if(train_queue_response != -1 && remove_message_queue(train_queue_response) == -1) {
+        save_log(LOG_ERROR, "Blad usuniecia kolejki train_queue_response");
+        status = EXIT_FAILURE;
+    }
 
     return status;
 }

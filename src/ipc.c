@@ -2,7 +2,7 @@
 #include <sys/ipc.h>
 #include <sys/msg.h>
 #include <sys/sem.h>
-#include <sys/errno.h>
+#include <errno.h>
 #include <limits.h>
 
 #include "ipc.h"
@@ -18,7 +18,6 @@ int create_message_queue(key_t key) {
     
     return msqid;
 }
-
 
 int get_message_queue(key_t key) {
     int msqid = msgget(key, 0);
@@ -56,6 +55,29 @@ int receive_message(int msqid, void *msgp, size_t msgsz, long msgtyp) {
     }
 
     return 0;
+}
+
+int receive_message_nowait(int msqid, void *msgp, size_t msgsz, long msgtyp) {
+    if (msgrcv(msqid, msgp, msgsz, msgtyp, IPC_NOWAIT) == -1) {
+        if (errno == ENOMSG)
+            return 0;
+
+        perror("msgrcv (IPC_NOWAIT)");
+        return -1;
+    }
+
+    return 1;
+}
+
+int get_queue_length(int msqid) {
+    struct msqid_ds info;
+
+    if (msgctl(msqid, IPC_STAT, &info) == -1) {
+        perror("msgctl (IPC_STAT)");
+        return -1;
+    }
+
+    return (int)info.msg_qnum;
 }
 
 int create_semaphore_set(key_t key, int count) {
