@@ -9,6 +9,8 @@
 
 #include "common.h"
 
+#include <signal.h>
+
 static const char *level_names[] = {
     "DEBUG",
     "INFO",
@@ -118,3 +120,37 @@ int parse_int(const char *str, int *result) {
     *result = (int)value;
     return 0;
 }
+
+int terminate_process(pid_t pid) {
+    if (pid <= 0) return 0;
+
+    if (kill(pid, SIGTERM) == -1) {
+        if (errno == ESRCH) // Proces nie istnieje
+            return 0;
+
+        perror("kill");
+        save_log(LOG_ERROR, "Blad zakonczenia procesu PID=%d", pid);
+        return -1;
+    }
+
+    return 0;
+}
+
+pid_t start_process(const char *path) {
+    pid_t pid = fork();
+
+    if (pid == -1) {
+        perror("fork");
+        save_log(LOG_ERROR, "Blad tworzenia procesu %s", path);
+        return -1;
+    }
+
+    if (pid == 0) {
+        execl(path, path, (char *)NULL);
+        perror(path);
+        _exit(EXIT_FAILURE);
+    }
+
+    return pid;
+}
+

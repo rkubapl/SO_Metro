@@ -1,7 +1,12 @@
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
+#include <errno.h>
+#include <sys/wait.h>
 
 #include "common.h"
+#include "config.h"
 #include "ipc.h"
 
 static int ticket_request_queue_id = -1;
@@ -10,7 +15,21 @@ static int direction_sem_id = -1;
 static int driver_dispatcher_queue_id = -1;
 static int dispatcher_driver_queue_id = -1;
 
+static pid_t cashier_pid = -1;
+static pid_t dispatcher_pid = -1;
+static pid_t driver_pids[TRAINS_NUM];
+
 static int cleanup(void);
+
+static int terminate_processes(void) {
+    terminate_process(cashier_pid);
+    terminate_process(dispatcher_pid);
+
+    for (int i = 0; i < TRAINS_NUM; i++)
+        terminate_process(driver_pids[i]);
+
+    return 0;
+}
 
 int main(void) {
     init_logger("MAIN");
@@ -63,16 +82,44 @@ int main(void) {
         exit(EXIT_FAILURE);
     }
 
-    //TODO: uruchamiac programy zawiadowcy, kasy i N maszynistów.
-    //TODO: ctl+C usuwa zasoby systemowe
+    cashier_pid = start_process("./bin/kasa");
+    if (cashier_pid == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia procesu kasy");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
 
-    printf("Utworzono kolejki i semafory. Prosze uruchomic programy kasy i pasazerow, a po zakonczeniu testow nacisnac enter aby usunac kolejki i zakonczyc program.");
+    dispatcher_pid = start_process("./bin/zawiadowca");
+    if (dispatcher_pid == -1) {
+        save_log(LOG_ERROR, "Blad utworzenia procesu zawiadowcy");
+        cleanup();
+        exit(EXIT_FAILURE);
+    }
+
+    for (int i = 0; i < TRAINS_NUM; i++) {
+        driver_pids[i] = start_process("./bin/maszynista");
+
+        if (driver_pids[i] == -1) {
+            save_log(LOG_ERROR, "Blad utworzenia procesu maszynisty %d", i);
+            cleanup();
+            exit(EXIT_FAILURE);
+        }
+    }
+
+    /*  TODO: zrobic zbieranie procesow potomnych i jesli to jest maszynista to na kolejke
+        DRIVER_DISPATCHER_QUEUE wysylany jest komunikat o awarii pociagu. Dorobic status pociagu w tej kolejce
+    */
+
+    printf("Uruchom generator lub pasazerow. Nacisnij Enter, aby zakonczyc test.");
     getchar();
 
     return cleanup();
 }
 
 static int cleanup(void) {
+    terminate_processes();
+    while (waitpid(-1, NULL, 0) > 0 || errno == EINTR) {}
+
     int status = EXIT_SUCCESS;
 
     if(ticket_request_queue_id != -1 && remove_message_queue(ticket_request_queue_id) == -1) {

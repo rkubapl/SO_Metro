@@ -63,4 +63,6 @@ void save_log(LogLevel level, const char *format, ...);
 
 int random_range(int min, int max);
 int parse_int(const char *str, int *result);
+int terminate_process(pid_t pid);
+int start_process(const char *path);
 #endif
